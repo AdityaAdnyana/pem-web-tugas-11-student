@@ -1,16 +1,17 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateStudentDto } from './dto/create-student.dto.js';
 import { UpdateStudentDto } from './dto/update-student.dto.js';
 
 @Injectable()
 export class StudentsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) { }
 
   private handlePrismaError(
     error: unknown,
@@ -29,13 +30,14 @@ export class StudentsService {
     throw error;
   }
 
-  async create(dto: CreateStudentDto) {
+  async create(dto: CreateStudentDto, ownerId: string) {
     try {
       return await this.prisma.student.create({
         data: {
           name: dto.name.trim(),
           email: dto.email.trim().toLowerCase(),
           major: dto.major.trim(),
+          ownerId,
         },
       });
     } catch (error) {
@@ -70,10 +72,13 @@ export class StudentsService {
     };
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, user: { id: string; role: Role }) {
     const student = await this.prisma.student.findUnique({ where: { id } });
     if (!student) {
       throw new NotFoundException(`Mahasiswa ${id} tidak ditemukan`);
+    }
+    if (student.ownerId !== user.id && user.role !== Role.admin) {
+      throw new ForbiddenException('Anda tidak memiliki akses ke data ini');
     }
     return student;
   }
